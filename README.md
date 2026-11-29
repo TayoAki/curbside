@@ -80,7 +80,8 @@ Environment variables (set them in Railway, never in the app or in git):
 | `DATABASE_URL` | Railway Postgres reference `${{Postgres.DATABASE_URL}}`. Tables are created on boot |
 | `BETTER_AUTH_SECRET` | 32+ random characters (`openssl rand -base64 32`) |
 | `PUBLIC_URL` | The public domain, e.g. `https://curbside.app`. Lead page links use it |
-| `OPENAI_API_KEY` | Optional. Without it, AI routes return 503 and the app uses its offline plan and captions |
+| `OPENROUTER_API_KEY` | AI through OpenRouter (preferred): `openai/gpt-5.6-terra` for writing via Chat Completions with JSON schema, `openai/gpt-image-2.5-sunburst` for photo edits via `POST /images`. Override with `TEXT_MODEL` / `IMAGE_MODEL` |
+| `OPENAI_API_KEY` | Alternative: OpenAI directly. Without either key, AI routes return 503 and the app uses its offline plan and captions |
 | `RESEND_API_KEY`, `RESEND_FROM` | Optional. Emails you each new lead and sends guides to the lead |
 | `WEB_ORIGINS` | Comma-separated origins allowed to call the API from a browser (the web app) |
 | `IMAGE_MODEL`, `TEXT_MODEL` | Override if OpenAI renames models |

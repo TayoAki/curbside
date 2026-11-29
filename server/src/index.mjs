@@ -13,7 +13,7 @@ import { cors } from 'hono/cors';
 import { secureHeaders } from 'hono/secure-headers';
 import { sql } from 'kysely';
 
-import { aiOn, caption, carousel, editPhoto, IMAGE_MODEL, learnVoice, limited, TEXT_MODEL } from './ai.mjs';
+import { aiOn, caption, carousel, editPhoto, IMAGE_MODEL, learnVoice, limited, PROVIDER, TEXT_MODEL } from './ai.mjs';
 import { auth, PUBLIC_URL, sessionFrom } from './auth.mjs';
 import { db } from './db.mjs';
 import { bioPage, guideHtml, landingPage, LEAD_PRIVACY, simplePage, thanksPage } from './html.mjs';
@@ -52,7 +52,7 @@ app.use('/api/*', cors({
 }));
 app.use('/v1/*', cors({ origin: (o) => (WEB_ORIGINS.includes(o) ? o : null), allowHeaders: ['content-type', 'authorization', 'x-curbside-key'], allowMethods: ['POST', 'OPTIONS'] }));
 
-app.get('/health', (c) => c.json({ ok: true, ai: aiOn, instagram: igOn, posting: social.outstandOn, imageModel: IMAGE_MODEL, textModel: TEXT_MODEL }));
+app.get('/health', (c) => c.json({ ok: true, ai: aiOn, instagram: igOn, posting: social.outstandOn, aiProvider: PROVIDER, imageModel: IMAGE_MODEL, textModel: TEXT_MODEL }));
 
 // ---------- auth ----------
 app.on(['GET', 'POST'], '/api/auth/*', (c) => auth.handler(c.req.raw));

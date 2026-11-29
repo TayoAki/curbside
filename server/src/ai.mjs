@@ -1,13 +1,16 @@
-// AI helpers: OpenAI image editing + carousel/caption writing, used by the API routes in index.mjs.
-// The OpenAI key comes from OPENAI_API_KEY on the server and never ships in the app.
+// AI helpers: photo editing + carousel/caption/strategy writing, used by the API routes in index.mjs.
+// Provider: OpenRouter when OPENROUTER_API_KEY is set (same OpenAI models, one bill), otherwise
+// OpenAI directly with OPENAI_API_KEY. Keys stay on the server and never ship in the app.
 
-
-const KEY = process.env.OPENAI_API_KEY;
-const OPENAI = process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1';
-// gpt-image-2.5-sunburst is OpenAI's model for edits where precision matters (Nov 2026 docs).
-export const IMAGE_MODEL = process.env.IMAGE_MODEL || 'gpt-image-2.5-sunburst';
-// GPT-5.6 Terra: OpenAI's recommended balance of intelligence and cost.
-export const TEXT_MODEL = process.env.TEXT_MODEL || 'gpt-5.6-terra';
+const OR_KEY = process.env.OPENROUTER_API_KEY;
+export const PROVIDER = OR_KEY ? 'openrouter' : 'openai';
+const KEY = OR_KEY || process.env.OPENAI_API_KEY;
+const BASE = OR_KEY ? process.env.OPENROUTER_BASE_URL || 'https://openrouter.ai/api/v1' : process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1';
+const OPENAI = BASE;
+// gpt-image-2.5-sunburst: OpenAI's model for edits where precision matters. On OpenRouter it's openai/gpt-image-2.5-sunburst.
+export const IMAGE_MODEL = process.env.IMAGE_MODEL || (OR_KEY ? 'openai/gpt-image-2.5-sunburst' : 'gpt-image-2.5-sunburst');
+// GPT-5.6 Terra: OpenAI's balance of intelligence and cost (openai/gpt-5.6-terra on OpenRouter).
+export const TEXT_MODEL = process.env.TEXT_MODEL || (OR_KEY ? 'openai/gpt-5.6-terra' : 'gpt-5.6-terra');
 const IMAGE_QUALITY = process.env.IMAGE_QUALITY || 'high';
 
 export const aiOn = Boolean(KEY);
@@ -128,8 +131,51 @@ const CAROUSEL_SCHEMA = {
 };
 
 // ---------- OpenAI calls ----------
+// OpenRouter speaks Chat Completions (structured outputs via response_format) and a unified Image
+// API (POST /images with input_references). Translate our Responses-style calls to those.
+function toChat(body) {
+  const part = (c) => (c.type === 'input_text' ? { type: 'text', text: c.text } : c.type === 'input_image' ? { type: 'image_url', image_url: { url: c.image_url, detail: c.detail || 'auto' } } : c);
+  const user = typeof body.input === 'string' ? [{ role: 'user', content: body.input }] : (body.input || []).map((m) => ({ role: m.role || 'user', content: typeof m.content === 'string' ? m.content : m.content.map(part) }));
+  const out = { model: body.model, messages: [...(body.instructions ? [{ role: 'system', content: body.instructions }] : []), ...user] };
+  const f = body.text?.format;
+  if (f?.type === 'json_schema') {
+    out.response_format = { type: 'json_schema', json_schema: { name: f.name, strict: f.strict !== false, schema: f.schema } };
+    out.provider = { require_parameters: true };
+    out.plugins = [{ id: 'response-healing' }];
+  }
+  return out;
+}
+
+async function openrouter(path, body) {
+  const headers = { 'content-type': 'application/json', authorization: `Bearer ${KEY}`, 'HTTP-Referer': process.env.PUBLIC_URL || 'https://curbside.app', 'X-Title': 'Curbside' };
+  if (path === '/responses') {
+    const r = await fetch(`${BASE}/chat/completions`, { method: 'POST', headers, body: JSON.stringify(toChat(body)) });
+    const text = await r.text();
+    if (!r.ok) throw new Error(`OpenRouter ${r.status}: ${text.slice(0, 500)}`);
+    const j = JSON.parse(text);
+    const c = j.choices?.[0]?.message?.content;
+    return { output_text: Array.isArray(c) ? c.map((x) => x.text || '').join('') : c || '' };
+  }
+  if (path === '/images/edits') {
+    const r = await fetch(`${BASE}/images`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        model: body.model, prompt: body.prompt, n: 1, quality: body.quality, output_format: 'png', response_format: 'b64_json', aspect_ratio: 'auto',
+        input_references: (body.images || []).map((i) => ({ type: 'image_url', image_url: { url: i.image_url } })),
+      }),
+    });
+    const text = await r.text();
+    if (!r.ok) throw new Error(`OpenRouter ${r.status}: ${text.slice(0, 500)}`);
+    const j = JSON.parse(text);
+    return { data: j.data, output_format: (j.data?.[0]?.media_type || 'image/png').split('/')[1] };
+  }
+  throw new Error(`Unsupported OpenRouter path ${path}`);
+}
+
 export async function openai(path, body) {
   if (!KEY) throw httpError(503, 'AI is not set up on this server.');
+  if (OR_KEY) return openrouter(path, body);
   const r = await fetch(OPENAI + path, {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${KEY}` },
