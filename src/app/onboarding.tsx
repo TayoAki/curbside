@@ -35,7 +35,7 @@ export default function Onboarding() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={{ flex: 1, width: '100%', maxWidth: 620, alignSelf: 'center' }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         {step > 0 ? (
           <View style={st.top}>
             <Pressable accessibilityLabel="Back" hitSlop={12} onPress={() => setStep(step - 1)}>
