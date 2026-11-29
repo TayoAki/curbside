@@ -81,6 +81,7 @@ Environment variables (set them in Railway, never in the app or in git):
 | `BETTER_AUTH_SECRET` | 32+ random characters (`openssl rand -base64 32`) |
 | `PUBLIC_URL` | The public domain, e.g. `https://curbside.app`. Lead page links use it |
 | `OPENROUTER_API_KEY` | AI through OpenRouter (preferred): `openai/gpt-5.6-terra` for writing via Chat Completions with JSON schema, `openai/gpt-image-2.5-sunburst` for photo edits via `POST /images`. Override with `TEXT_MODEL` / `IMAGE_MODEL` |
+| `S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Photo and video storage for accounts (Railway bucket `media`, referenced as `${{media.*}}`). Without them, files go to `FILES_DIR` on disk |
 | `OUTSTAND_IMPORT_LIMIT` | Posts to import once per connected Instagram account so Insights include posts made outside Curbside (default 30, each is one Outstand usage unit, 0 turns it off) |
 | `OPENAI_API_KEY` | Alternative: OpenAI directly. Without either key, AI routes return 503 and the app uses its offline plan and captions |
 | `RESEND_API_KEY`, `RESEND_FROM` | Optional. Emails you each new lead and sends guides to the lead |
@@ -159,3 +160,21 @@ src/lib/strategist.ts    weekly plan (AI or offline), monthly report, plan item 
 server/src/index.mjs     API + public pages      server/src/magnets.mjs  lead magnet content
 server/src/html.mjs      public page templates   server/src/strategy.mjs AI strategist prompts
 ```
+
+
+## Accounts and cloud sync
+
+Accounts use Better Auth (email + password). Each account's workspace (brand kit, Brand Brain, listings, posts, designs, reels) is stored in Postgres (`user_state`, one versioned row per user) and its photos and videos in the bucket (`user_files` records who owns each file). The app keeps a local copy and syncs it: on sign-in, about 1.5 s after each change, when the app comes back to the foreground, and every minute. Saves carry the revision they started from; if another device saved first, the server answers 409 and the app merges both item by item before saving again. Signing out clears the device. Deleting the account deletes the row and every file.
+
+The web app requires an account (`/welcome`). On phones, people can start on-device and sign in later; what they made joins their account.
+
+## Deploy (Railway)
+
+| Service | Builds | Domain |
+|---|---|---|
+| `api` | `server/Dockerfile` (Node API, Reel renderer) | `api-production-f2fdc96b.up.railway.app` |
+| `web` | `web/Dockerfile` (Expo web export served by Caddy; `EXPO_PUBLIC_API_URL` is a build arg) | `web-production-35727380.up.railway.app` |
+| `Postgres` | Railway Postgres | private |
+| `media` | Railway bucket for photos and videos | private, served through `/f/<random name>` on the API |
+
+Add the web domain to the API's `WEB_ORIGINS` (CORS and Better Auth trusted origins).

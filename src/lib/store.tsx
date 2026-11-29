@@ -21,9 +21,12 @@ export const DEFAULT_BRAND: Brand = {
 };
 
 export const EMPTY_BRAIN: BrandBrain = { voice: [], about: '', serve: [], areas: [], phrases: [], avoid: [], emoji: 'some', cta: '', hashtags: [], examples: [], learnFromEdits: true };
+/** Fills in defaults so data from older versions or the cloud always has every field. */
+export const normalizeData = (d: Partial<AppData> | null | undefined): AppData => (d ? { ...EMPTY, ...d, brand: { ...DEFAULT_BRAND, ...d.brand } } as AppData : EMPTY);
+
 export const brainOf = (b: Brand): BrandBrain => ({ ...EMPTY_BRAIN, ...(b.brain ?? {}) });
 
-const EMPTY: AppData = { version: 1, onboarded: false, brand: DEFAULT_BRAND, listings: [], posts: [] };
+export const EMPTY: AppData = { version: 1, onboarded: false, brand: DEFAULT_BRAND, listings: [], posts: [] };
 
 type Store = {
   ready: boolean;
@@ -44,6 +47,8 @@ type Store = {
   deleteReel: (id: string) => void;
   /** Keeps a caption the agent edited and posted as an example of their voice. */
   rememberCaption: (text: string) => void;
+  /** Swaps in a whole workspace (cloud sync: sign-in, another device's changes, sign-out). */
+  replaceData: (d: AppData | null) => void;
 };
 
 const Ctx = createContext<Store | null>(null);
@@ -147,9 +152,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const deleteReel = useCallback((id: string) => setData((d) => ({ ...d, reels: (d.reels ?? []).filter((r) => r.id !== id) })), []);
   const deleteDesign = useCallback((id: string) => setData((d) => ({ ...d, designs: (d.designs ?? []).filter((x) => x.id !== id) })), []);
 
+  const replaceData = useCallback((d: AppData | null) => setData(normalizeData(d)), []);
+
   const value = useMemo(
-    () => ({ ready, data, setBrand, finishOnboarding, saveListing, deleteListing, addPosts, updatePost, deletePost, resetAll, setAiConsent, saveDesign, deleteDesign, setBrain, rememberCaption, saveReel, deleteReel }),
-    [ready, data, setBrand, finishOnboarding, saveListing, deleteListing, addPosts, updatePost, deletePost, resetAll, setAiConsent, saveDesign, deleteDesign, setBrain, rememberCaption, saveReel, deleteReel],
+    () => ({ replaceData, ready, data, setBrand, finishOnboarding, saveListing, deleteListing, addPosts, updatePost, deletePost, resetAll, setAiConsent, saveDesign, deleteDesign, setBrain, rememberCaption, saveReel, deleteReel }),
+    [replaceData, ready, data, setBrand, finishOnboarding, saveListing, deleteListing, addPosts, updatePost, deletePost, resetAll, setAiConsent, saveDesign, deleteDesign, setBrain, rememberCaption, saveReel, deleteReel],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -1,3 +1,4 @@
+import { migrateCloud } from './cloud.mjs';
 import { getMigrations } from 'better-auth/db/migration';
 import { sql } from 'kysely';
 
@@ -65,6 +66,7 @@ export async function migrate() {
 
   await migrateInstagram();
   await migrateOutstand();
+  await migrateCloud();
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

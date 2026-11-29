@@ -1,5 +1,7 @@
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
+
+import { apiEnabled } from '@/lib/api';
 import { useState } from 'react';
 import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -140,8 +142,12 @@ export default function Onboarding() {
             <Pressable onPress={next} style={{ alignSelf: 'center', padding: 8 }} accessibilityRole="button">
               <Text style={{ color: C.ink2, fontWeight: '600' }}>Skip</Text>
             </Pressable>
-          ) : step === 0 ? (
-            <Text style={st.fine}>No account needed. Everything stays on your phone.</Text>
+          ) : step === 0 && Platform.OS !== 'web' && apiEnabled ? (
+            <Pressable onPress={() => router.push('/welcome?mode=in')} style={{ alignSelf: 'center', padding: 8 }} accessibilityRole="button">
+              <Text style={st.fine}>
+                Already have an account? <Text style={{ color: C.accent, fontWeight: '700' }}>Sign in</Text>
+              </Text>
+            </Pressable>
           ) : null}
         </View>
       </KeyboardAvoidingView>

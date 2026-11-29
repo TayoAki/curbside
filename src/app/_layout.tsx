@@ -9,33 +9,38 @@ import { Redirect, Stack, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
+import { Platform } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 import { C } from "@/components/theme";
 import { WebShell } from "@/components/WebShell";
 import "@/lib/webAlert";
-import { AuthProvider } from "@/lib/api";
+import { apiEnabled, AuthProvider, useAuth } from "@/lib/api";
+import { CloudSync, useCloud } from "@/lib/sync";
 import { StoreProvider, useStore } from "@/lib/store";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function Gate() {
   const { ready, data } = useStore();
-  const [fontsLoaded] = useFonts({
-    PlayfairDisplay_600SemiBold,
-    PlayfairDisplay_500Medium,
-    InstrumentSerif_400Regular,
-    Inter_800ExtraBold,
-  });
+  const { ready: authReady, user } = useAuth();
+  const cloud = useCloud();
+  const [fontsLoaded] = useFonts({ PlayfairDisplay_600SemiBold, PlayfairDisplay_500Medium, InstrumentSerif_400Regular, Inter_800ExtraBold });
   const segments = useSegments();
+  const loading = !ready || !fontsLoaded || (apiEnabled && !authReady) || !cloud.ready;
 
   useEffect(() => {
-    if (ready && fontsLoaded) SplashScreen.hideAsync().catch(() => {});
-  }, [ready, fontsLoaded]);
+    if (!loading) SplashScreen.hideAsync().catch(() => {});
+  }, [loading]);
 
-  if (!ready || !fontsLoaded) return null;
-  const inOnboarding = segments[0] === "onboarding";
-  if (!data.onboarded && !inOnboarding) return <Redirect href="/onboarding" />;
+  if (loading) return null;
+  const seg = segments[0] as string | undefined;
+  const open = seg === 'welcome' || seg === 'legal';
+  // The web app needs an account (work lives in the cloud); phones can start on-device and sign in later.
+  if (Platform.OS === 'web' && apiEnabled && !user && !open) return <Redirect href="/welcome" />;
+  if (user && seg === 'welcome') return <Redirect href="/" />;
+  const inOnboarding = seg === 'onboarding';
+  if (!data.onboarded && !inOnboarding && !open) return <Redirect href="/onboarding" />;
 
   return (
     <WebShell>
@@ -50,6 +55,7 @@ function Gate() {
         }}
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="welcome" options={{ headerShown: false }} />
         <Stack.Screen
           name="onboarding"
           options={{ headerShown: false, gestureEnabled: false }}
@@ -113,7 +119,9 @@ export default function RootLayout() {
       <StoreProvider>
         <AuthProvider>
           <StatusBar style="dark" />
-          <Gate />
+          <CloudSync>
+            <Gate />
+          </CloudSync>
         </AuthProvider>
       </StoreProvider>
     </GestureHandlerRootView>

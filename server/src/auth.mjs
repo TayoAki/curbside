@@ -2,6 +2,7 @@ import { expo } from '@better-auth/expo';
 import { betterAuth } from 'better-auth';
 import { bearer } from 'better-auth/plugins';
 
+import { deleteCloud } from './cloud.mjs';
 import { db, dialect } from './db.mjs';
 import { deleteInstagram } from './instagram.mjs';
 import { deleteSocial } from './outstand.mjs';
@@ -41,6 +42,7 @@ export const authOptions = {
         await db.deleteFrom('profiles').where('user_id', '=', user.id).execute();
         await deleteInstagram(user.id);
         await deleteSocial(user.id).catch((e) => console.error('delete social', e.message));
+        await deleteCloud(user.id);
       },
     },
   },

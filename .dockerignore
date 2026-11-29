@@ -5,7 +5,4 @@ server/.data
 dist
 ios
 android
-assets
-src
-public
 *.zip

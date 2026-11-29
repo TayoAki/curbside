@@ -8,6 +8,7 @@ import { api, API_BASE, handleFrom, Profile, useAuth } from '@/lib/api';
 import { photoSource } from '@/lib/files';
 import { photoDataUrl } from '@/lib/render';
 import { useStore } from '@/lib/store';
+import { useCloud } from '@/lib/sync';
 
 export default function Account() {
   const { user, profile } = useAuth();
@@ -67,7 +68,7 @@ function SignIn() {
           <Text style={st.link}>{mode === 'up' ? 'Already have an account? Sign in' : 'New here? Create an account'}</Text>
         </Pressable>
         <Text style={st.fine}>
-          Your listings and posts stay on this device. Your account stores your profile, lead pages and the leads they collect. By continuing you agree to the{' '}
+          Your brand kit, listings, posts, designs and reels are saved to your account, along with your lead pages and leads. By continuing you agree to the{' '}
           <Text style={st.inline} onPress={() => router.push('/legal/terms')}>Terms</Text> and <Text style={st.inline} onPress={() => router.push('/legal/privacy')}>Privacy Policy</Text>.
         </Text>
       </ScrollView>
@@ -141,6 +142,7 @@ function ClaimLink() {
 
 function Manage() {
   const { user, profile, signOut, deleteAccount, setProfile } = useAuth();
+  const cloud = useCloud();
   const { data } = useStore();
   const [pw, setPw] = useState('');
   const [busy, setBusy] = useState(false);
@@ -178,7 +180,7 @@ function Manage() {
       </Section>
       <View style={st.group}>
         <Row icon="arrow.clockwise" title="Update public page from Brand kit" onPress={sync} />
-        <Row icon="xmark" title="Sign out" onPress={async () => { await signOut(); router.back(); }} last />
+        <Row icon="xmark" title="Sign out" onPress={async () => { await cloud.flush().catch(() => {}); await signOut(); if (router.canGoBack()) router.back(); }} last />
       </View>
       <Section title="Delete account">
         {!confirm ? (

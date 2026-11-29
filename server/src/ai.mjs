@@ -18,7 +18,7 @@ export const aiOn = Boolean(KEY);
 // ---------- rate limiting (per IP, in memory) ----------
 const buckets = new Map();
 export function limited(ip, kind) {
-  const limits = { image: [20, 3600_000], text: [120, 3600_000], lead: [10, 3600_000], strategy: [30, 3600_000] };
+  const limits = { image: [20, 3600_000], text: [120, 3600_000], lead: [10, 3600_000], strategy: [30, 3600_000], upload: [600, 3600_000] };
   const [max, win] = limits[kind];
   const k = `${kind}:${ip}`;
   const now = Date.now();

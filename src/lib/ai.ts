@@ -111,7 +111,7 @@ export async function aiEditPhoto(imageDataUrl: string, mode: EditMode, style?: 
 
 export const fileExists = (uri: string) => {
   try {
-    return Platform.OS === 'web' || uri.startsWith('sample:') || new File(uri).exists;
+    return Platform.OS === 'web' || /^(sample:|https?:)/.test(uri) || new File(uri).exists;
   } catch {
     return false;
   }

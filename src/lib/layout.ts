@@ -9,7 +9,7 @@ export const RIGHT = 304;
 export type ShellMode = 'none' | 'compact' | 'full';
 
 /** Screens that need the whole window (editors, onboarding) skip the shell. */
-const FULL_SCREEN = [/^\/onboarding/, /^\/post\//, /^\/design\//, /^\/reel\//];
+const FULL_SCREEN = [/^\/onboarding/, /^\/welcome/, /^\/post\//, /^\/design\//, /^\/reel\//];
 
 export const shellFor = (width: number, path: string): ShellMode => {
   if (Platform.OS !== 'web' || FULL_SCREEN.some((r) => r.test(path))) return 'none';

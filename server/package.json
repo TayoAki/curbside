@@ -11,6 +11,7 @@
     "migrate": "node src/migrate.mjs"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1179.0",
     "@better-auth/expo": "^1.7.28",
     "@fontsource/instrument-serif": "^5.3.0",
     "@fontsource/inter": "^5.3.0",

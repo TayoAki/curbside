@@ -49,9 +49,11 @@ export const sessionToken = () => token;
 
 export class ApiError extends Error {
   status: number;
-  constructor(msg: string, status: number) {
+  body: any;
+  constructor(msg: string, status: number, body?: any) {
     super(msg);
     this.status = status;
+    this.body = body;
   }
 }
 
@@ -74,7 +76,7 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
       return (await res.text()) as T;
     }
     const json = await res.json().catch(() => ({}));
-    if (!res.ok) throw new ApiError(json.error || json.message || `Request failed (${res.status})`, res.status);
+    if (!res.ok) throw new ApiError(json.error || json.message || `Request failed (${res.status})`, res.status, json);
     return json as T;
   } catch (e: any) {
     if (e?.name === 'AbortError') throw new ApiError('The server took too long. Check your connection.', 0);

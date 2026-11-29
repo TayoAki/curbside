@@ -17,6 +17,7 @@ import { aiOn, caption, carousel, editPhoto, IMAGE_MODEL, learnVoice, limited, P
 import { auth, PUBLIC_URL, sessionFrom } from './auth.mjs';
 import { db } from './db.mjs';
 import { bioPage, guideHtml, landingPage, LEAD_PRIVACY, simplePage, thanksPage } from './html.mjs';
+import * as cloud from './cloud.mjs';
 import { authUrl, deleteInstagram, finishAuth, igOn, insightsFor, insightsOn, strategistSummary, syncInstagram } from './instagram.mjs';
 import { defaultPage, MAGNET_KINDS, MAGNETS } from './magnets.mjs';
 import { migrate } from './migrate.mjs';
@@ -53,7 +54,7 @@ app.use('/api/*', cors({
 app.use('/v1/*', cors({ origin: (o) => (WEB_ORIGINS.includes(o) ? o : null), allowHeaders: ['content-type', 'authorization', 'x-curbside-key'], allowMethods: ['POST', 'OPTIONS'] }));
 app.use('/health', cors({ origin: '*', allowMethods: ['GET'] })); // public status for the web app's status bar
 
-app.get('/health', (c) => c.json({ ok: true, ai: aiOn, instagram: insightsOn, posting: social.outstandOn, aiProvider: PROVIDER, imageModel: IMAGE_MODEL, textModel: TEXT_MODEL }));
+app.get('/health', (c) => c.json({ ok: true, ai: aiOn, instagram: insightsOn, posting: social.outstandOn, storage: cloud.storage, aiProvider: PROVIDER, imageModel: IMAGE_MODEL, textModel: TEXT_MODEL }));
 
 // ---------- auth ----------
 app.on(['GET', 'POST'], '/api/auth/*', (c) => auth.handler(c.req.raw));
@@ -382,6 +383,49 @@ app.get('/r/:file', async (c) => {
     return c.body(buf.subarray(start, end + 1), 206, { ...headers, 'content-range': `bytes ${start}-${end}/${size}`, 'content-length': String(end - start + 1) });
   }
   return c.body(buf, 200, { ...headers, 'content-length': String(size) });
+});
+
+// ---------- Cloud workspace (each account's data + photos, synced across devices) ----------
+app.get('/api/state', requireUser, async (c) => {
+  const s = await cloud.getState(c.get('user').id);
+  // Cheap check for other devices' changes: send ?rev=N and get only the revision back if nothing changed.
+  if (c.req.query('rev') && Number(c.req.query('rev')) === s.rev) return c.json({ rev: s.rev, unchanged: true });
+  return c.json(s);
+});
+app.put('/api/state', requireUser, bodyLimit({ maxSize: 6_500_000, onError: (c) => bad(c, 'Your workspace is too large to save.', 413) }), async (c) => {
+  const uid = c.get('user').id;
+  const b = await c.req.json().catch(() => null);
+  if (!b) return bad(c, 'Bad request');
+  try {
+    const r = await cloud.putState(uid, b.data, b.baseRev ?? 0);
+    if (r.conflict) return c.json(r, 409);
+    cloud.pruneFiles(uid, b.data).catch((e) => console.error('prune', e.message));
+    return c.json(r);
+  } catch (e) {
+    return bad(c, e.status ? e.message : 'Couldn’t save. Try again.', e.status || 500);
+  }
+});
+app.post('/api/files', requireUser, bodyLimit({ maxSize: 82_000_000, onError: (c) => bad(c, 'That file is too large.', 413) }), async (c) => {
+  const uid = c.get('user').id;
+  if (limited(uid, 'upload')) return bad(c, 'Too many uploads at once. Try again in a minute.', 429);
+  const b = await c.req.json().catch(() => null);
+  try {
+    const name = await cloud.saveFile(uid, b?.dataUrl);
+    return c.json({ url: `${PUBLIC_URL}/f/${name}` });
+  } catch (e) {
+    return bad(c, e.status ? e.message : 'Upload failed.', e.status || 500);
+  }
+});
+app.get('/f/:name', async (c) => {
+  const m = /bytes=(\d*)-(\d*)/.exec(c.req.header('range') || '');
+  const want = m && m[1] ? [Number(m[1]), m[2] ? Number(m[2]) : undefined] : null;
+  const f = await cloud.readBlob(c.req.param('name'), want).catch((e) => (console.error('file read', e.message), undefined));
+  if (f === undefined) return bad(c, 'Couldn’t load that file.', 502);
+  if (!f) return want ? c.body(null, 416) : c.notFound();
+  // Random 144-bit names; cross-origin readable so the web editor can draw them on a canvas.
+  const headers = { 'content-type': f.type, 'cache-control': 'public, max-age=31536000, immutable', 'access-control-allow-origin': '*', 'accept-ranges': 'bytes', 'x-robots-tag': 'noindex' };
+  if (f.range) return c.body(f.body, 206, { ...headers, 'content-range': `bytes ${f.range[0]}-${f.range[1]}/${f.size}`, 'content-length': String(f.body.length) });
+  return c.body(f.body, 200, { ...headers, 'content-length': String(f.body.length) });
 });
 
 // ---------- Posting, scheduling, auto-DMs (Outstand) ----------
