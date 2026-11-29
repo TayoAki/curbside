@@ -17,7 +17,7 @@ import { aiOn, caption, carousel, editPhoto, IMAGE_MODEL, learnVoice, limited, P
 import { auth, PUBLIC_URL, sessionFrom } from './auth.mjs';
 import { db } from './db.mjs';
 import { bioPage, guideHtml, landingPage, LEAD_PRIVACY, simplePage, thanksPage } from './html.mjs';
-import { authUrl, deleteInstagram, finishAuth, igOn, insightsFor, strategistSummary, syncInstagram } from './instagram.mjs';
+import { authUrl, deleteInstagram, finishAuth, igOn, insightsFor, insightsOn, strategistSummary, syncInstagram } from './instagram.mjs';
 import { defaultPage, MAGNET_KINDS, MAGNETS } from './magnets.mjs';
 import { migrate } from './migrate.mjs';
 import { getJob, jobFile, publicJob, startRender } from './reels.mjs';
@@ -51,8 +51,9 @@ app.use('/api/*', cors({
   exposeHeaders: ['set-auth-token'],
 }));
 app.use('/v1/*', cors({ origin: (o) => (WEB_ORIGINS.includes(o) ? o : null), allowHeaders: ['content-type', 'authorization', 'x-curbside-key'], allowMethods: ['POST', 'OPTIONS'] }));
+app.use('/health', cors({ origin: '*', allowMethods: ['GET'] })); // public status for the web app's status bar
 
-app.get('/health', (c) => c.json({ ok: true, ai: aiOn, instagram: igOn, posting: social.outstandOn, aiProvider: PROVIDER, imageModel: IMAGE_MODEL, textModel: TEXT_MODEL }));
+app.get('/health', (c) => c.json({ ok: true, ai: aiOn, instagram: insightsOn, posting: social.outstandOn, aiProvider: PROVIDER, imageModel: IMAGE_MODEL, textModel: TEXT_MODEL }));
 
 // ---------- auth ----------
 app.on(['GET', 'POST'], '/api/auth/*', (c) => auth.handler(c.req.raw));

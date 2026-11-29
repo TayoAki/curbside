@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 
 import { api, useAuth } from './api';
+import { connectNetwork } from './social';
 import type { AppData } from './types';
 
 export type Row = { key: string; label: string; posts: number; medianReach: number | null; medianViews: number | null; savesPer1k: number | null; sharesPer1k: number | null };
@@ -11,9 +12,9 @@ export type IgPost = {
   reach: number | null; views: number | null; saved: number | null; shares: number | null; likes: number | null; comments: number | null; made: boolean;
 };
 export type Insights =
-  | { connected: false; available: boolean }
+  | { connected: false; available: boolean; via?: 'outstand' | 'instagram' }
   | {
-      connected: true; available: boolean; syncing?: boolean;
+      connected: true; available: boolean; syncing?: boolean; via?: 'outstand' | 'instagram';
       account: { username: string; followers: number | null; picture: string | null; followersDelta30: number | null; lastSync: string | null; error: string | null };
       totals: { reach: number | null; reachPrev: number | null; views: number | null; viewsPrev: number | null; linkTaps: number | null; linkTapsPrev: number | null; engaged: number | null; engagedPrev: number | null };
       byFormat: Row[]; byFormula: Row[]; byDay: Row[]; made: Row[]; top: IgPost[]; recent: IgPost[]; insights: string[];
@@ -62,7 +63,9 @@ export const syncNow = async (data: AppData) => {
   return cache;
 };
 
-export async function connectInstagram(): Promise<'connected' | 'cancelled'> {
+/** Connects Instagram for insights: through Outstand (same account used for posting) or Meta directly. */
+export async function connectInstagram(via: 'outstand' | 'instagram' = 'instagram'): Promise<'connected' | 'cancelled'> {
+  if (via === 'outstand') return (await connectNetwork('instagram', 'insights')) ? 'connected' : 'cancelled';
   const ret = Platform.OS === 'web' ? `${window.location.origin}/insights` : 'curbside://instagram';
   const { url } = await api<{ url: string }>(`/api/instagram/connect?ret=${encodeURIComponent(ret)}`);
   if (Platform.OS === 'web') {

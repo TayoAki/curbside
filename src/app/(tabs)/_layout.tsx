@@ -2,15 +2,18 @@ import { Tabs } from 'expo-router';
 
 import { C } from '@/components/theme';
 import { Icon } from '@/components/ui';
+import { useShell } from '@/lib/layout';
 
 export default function TabLayout() {
+  // On desktop web the left rail replaces the tab bar.
+  const shell = useShell();
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: C.ink,
         tabBarInactiveTintColor: C.ink3,
-        tabBarStyle: { backgroundColor: C.card, borderTopColor: C.line },
+        tabBarStyle: shell === 'none' ? { backgroundColor: C.card, borderTopColor: C.line } : { display: 'none' },
         tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
         sceneStyle: { backgroundColor: C.bg },
       }}>

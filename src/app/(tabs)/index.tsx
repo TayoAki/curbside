@@ -7,6 +7,7 @@ import { Button, Icon, Pill, tap } from '@/components/ui';
 import { imageSource } from '@/lib/files';
 import { dayLabel, money, specLine, today } from '@/lib/format';
 import { launchKit } from '@/lib/kit';
+import { useShell } from '@/lib/layout';
 import { sampleListing, useStore } from '@/lib/store';
 import { KIND_LABEL, STATUS_LABEL } from '@/lib/types';
 
@@ -15,6 +16,8 @@ export default function Listings() {
   const t = today();
   const dueToday = data.posts.filter((p) => p.status === 'draft' && p.scheduledFor <= t);
   const first = data.brand.name.split(' ')[0];
+  // Desktop web: listing cards sit in a grid instead of one long column.
+  const grid = useShell() !== 'none';
 
   const trySample = () => {
     const l = sampleListing();
@@ -61,14 +64,14 @@ export default function Listings() {
             <Button title="Try a sample listing" kind="ghost" onPress={trySample} />
           </View>
         ) : (
-          <View style={{ gap: 16 }}>
+          <View style={grid ? st.grid : { gap: 16 }}>
             {data.listings.map((l) => {
               const posts = data.posts.filter((p) => p.listingId === l.id);
               const next = posts.filter((p) => p.status === 'draft').sort((a, b) => a.scheduledFor.localeCompare(b.scheduledFor))[0];
               const posted = posts.filter((p) => p.status === 'posted').length;
               const src = imageSource(l.photos[0]);
               return (
-                <Pressable key={l.id} onPress={() => router.push(`/listing/${l.id}`)} style={({ pressed }) => [st.card, pressed && { opacity: 0.9 }]} accessibilityRole="button" accessibilityLabel={l.address}>
+                <Pressable key={l.id} onPress={() => router.push(`/listing/${l.id}`)} style={({ pressed }) => [st.card, grid && st.gridCard, pressed && { opacity: 0.9 }]} accessibilityRole="button" accessibilityLabel={l.address}>
                   {src ? <Image source={src} style={st.cardImg} /> : <View style={[st.cardImg, { backgroundColor: C.fill }]} />}
                   <View style={st.cardStatus}>
                     <Pill label={STATUS_LABEL[l.status]} color="#fff" bg="rgba(0,0,0,0.55)" />
@@ -109,6 +112,8 @@ const st = StyleSheet.create({
   emptyBadgeText: { color: '#fff', fontWeight: '800', fontSize: 13, letterSpacing: 1 },
   emptyTitle: { fontFamily: SERIF, fontSize: 24, color: C.ink, textAlign: 'center', lineHeight: 30 },
   emptyText: { fontSize: 15, color: C.ink2, textAlign: 'center', lineHeight: 22, marginBottom: 8 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
+  gridCard: { width: 300, flexGrow: 1, maxWidth: 420 },
   card: { backgroundColor: C.card, borderRadius: 20, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: C.line },
   cardImg: { width: '100%', height: 200 },
   cardStatus: { position: 'absolute', top: 12, left: 12 },

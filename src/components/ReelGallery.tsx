@@ -1,7 +1,8 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { useContentWidth } from '@/lib/layout';
 import { C } from '@/components/theme';
 import { Chip, Icon, tap } from '@/components/ui';
 import { imageSource } from '@/lib/files';
@@ -27,8 +28,8 @@ const posterPhoto = (t: ReelTemplate, listing?: Listing) => {
 export function ReelGallery({ listing, onListing }: { listing?: Listing; onListing: (id: string) => void }) {
   const { data, saveReel, saveListing } = useStore();
   const [group, setGroup] = useState<(typeof REEL_GROUPS)[number] | 'All'>('All');
-  const { width } = useWindowDimensions();
-  const cols = width >= 900 ? 5 : width >= 600 ? 4 : 2;
+  const width = useContentWidth();
+  const cols = width >= 1100 ? 6 : width >= 760 ? 5 : width >= 600 ? 4 : 2;
   const gap = 12;
   const cardW = (Math.min(width, 1200) - 40 - gap * (cols - 1)) / cols;
   const mine = data.reels ?? [];

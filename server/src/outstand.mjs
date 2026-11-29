@@ -17,7 +17,7 @@ const IG_SCOPES = 'instagram_business_basic,instagram_business_content_publish,i
 
 const err = (status, message) => Object.assign(new Error(message), { status });
 
-async function os(path, { method = 'GET', body } = {}) {
+export async function os(path, { method = 'GET', body } = {}) {
   if (!KEY) throw err(503, 'Posting isn’t set up on this server yet.');
   const r = await fetch(BASE + path, {
     method,

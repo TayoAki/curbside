@@ -1,8 +1,9 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useContentWidth } from '@/lib/layout';
 import { C, SERIF } from '@/components/theme';
 import { Chip, Icon, tap } from '@/components/ui';
 import { Category, CATEGORY_LABEL, Design, instantiate, ratio, Template } from '@/lib/design';
@@ -18,7 +19,7 @@ const CATS: (Category | 'all')[] = ['all', 'listing', 'leads', 'local', 'authori
 export default function Create() {
   const { listing: listingParam, mode: modeParam } = useLocalSearchParams<{ listing?: string; mode?: string }>();
   const { data, saveDesign, saveListing } = useStore();
-  const { width } = useWindowDimensions();
+  const width = useContentWidth();
   const [cat, setCat] = useState<Category | 'all'>('all');
   const [mode, setMode] = useState<'posts' | 'reels'>(modeParam === 'reels' ? 'reels' : 'posts');
   const [listingId, setListingId] = useState<string | undefined>(listingParam ?? data.listings[0]?.id);
@@ -68,7 +69,7 @@ export default function Create() {
     router.push(`/design/${d.id}`);
   };
 
-  const cols = width >= 900 ? 5 : width >= 600 ? 3 : 2;
+  const cols = width >= 1100 ? 6 : width >= 760 ? 5 : width >= 600 ? 3 : 2;
   const gap = 12;
   const cardW = (Math.min(width, 1200) - 40 - gap * (cols - 1)) / cols;
   const shown = TEMPLATES.filter((t) => cat === 'all' || t.category === cat);

@@ -13,14 +13,14 @@ export type DmLog = { comment_id: string; author: string | null; text: string; s
 
 export const NETWORK_LABEL: Record<string, string> = { instagram: 'Instagram', facebook: 'Facebook', tiktok: 'TikTok', linkedin: 'LinkedIn', threads: 'Threads', youtube: 'YouTube' };
 
-export async function connectNetwork(network: string): Promise<boolean> {
-  const ret = Platform.OS === 'web' ? `${window.location.origin}/social` : 'curbside://social';
+export async function connectNetwork(network: string, back: 'social' | 'insights' = 'social'): Promise<boolean> {
+  const ret = Platform.OS === 'web' ? `${window.location.origin}/${back}` : `curbside://${back}`;
   const { url } = await api<{ url: string }>('/api/social/connect', { body: { network, ret } });
   if (Platform.OS === 'web') {
     window.location.href = url;
     return false;
   }
-  const r = await WebBrowser.openAuthSessionAsync(url, 'curbside://social');
+  const r = await WebBrowser.openAuthSessionAsync(url, `curbside://${back}`);
   return r.type === 'success';
 }
 

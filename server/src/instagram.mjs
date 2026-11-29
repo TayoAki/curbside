@@ -6,6 +6,7 @@ import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, 
 import { sql } from 'kysely';
 
 import { db } from './db.mjs';
+import { listAccounts, os as outstand, outstandOn } from './outstand.mjs';
 
 const APP_ID = process.env.IG_APP_ID || '';
 const APP_SECRET = process.env.IG_APP_SECRET || '';
@@ -15,6 +16,10 @@ const OAUTH = process.env.IG_OAUTH_BASE || 'https://api.instagram.com';
 const GRAPH = process.env.IG_GRAPH_BASE || 'https://graph.instagram.com';
 const SCOPES = ['instagram_business_basic', 'instagram_business_manage_insights'];
 export const igOn = Boolean(APP_ID && APP_SECRET);
+// Without our own Meta app, analytics come from the Instagram account the user connected through Outstand.
+export const insightsOn = igOn || outstandOn;
+const VIA_OUTSTAND = 'outstand:'; // ig_accounts.token prefix for accounts read through Outstand
+const viaOutstand = (acct) => String(acct?.token || '').startsWith(VIA_OUTSTAND);
 
 const KEY = createHash('sha256').update(process.env.IG_TOKEN_KEY || process.env.BETTER_AUTH_SECRET || 'dev-only-secret-change-me-0123456789').digest();
 
@@ -183,10 +188,105 @@ async function accountTotals(igId, token, sinceDays, untilDays) {
   return out;
 }
 
+// ---------- Outstand analytics ----------
+/** The user's Instagram account connected for posting (each user is their own Outstand tenant). */
+async function outstandIg(uid) {
+  const accts = await listAccounts(uid);
+  return accts.find((a) => a.network === 'instagram' && a.active) || null;
+}
+
+/** Links (or unlinks) the Outstand Instagram account as this user's insights source. Returns the ig_accounts row. */
+export async function linkOutstand(uid) {
+  if (!outstandOn) return null;
+  const cur = await db.selectFrom('ig_accounts').selectAll().where('user_id', '=', uid).executeTakeFirst();
+  if (cur && !viaOutstand(cur)) return cur; // direct Instagram login wins
+  const a = await outstandIg(uid);
+  if (!a) {
+    if (cur) await deleteInstagram(uid); // account was disconnected in Posting
+    return null;
+  }
+  if (cur && cur.token === VIA_OUTSTAND + a.id) return cur;
+  if (cur) await deleteInstagram(uid); // switched to a different Instagram account
+  const row = { user_id: uid, ig_user_id: a.id, username: a.username || a.nickname, token: VIA_OUTSTAND + a.id };
+  await db.insertInto('ig_accounts').values(row).execute();
+  return db.selectFrom('ig_accounts').selectAll().where('user_id', '=', uid).executeTakeFirst();
+}
+
+const unix = (daysAgo) => Math.floor((Date.now() - daysAgo * 864e5) / 1000);
+async function outstandTotals(id, sinceDays, untilDays) {
+  const d = (await outstand(`/v1/social-accounts/${encodeURIComponent(id)}/metrics?since=${unix(sinceDays)}&until=${unix(untilDays)}`)).data || {};
+  const e = d.engagement || {};
+  return { followers: d.followers_count ?? null, posts: d.posts_count ?? null, reach: e.reach ?? null, views: e.views ?? null, profile_links_taps: e.profile_links_taps ?? null, accounts_engaged: e.accounts_engaged ?? null, total_interactions: e.total_interactions ?? null, followers_gained: d.follower_growth?.net_follower_change ?? null };
+}
+
+const IMPORT_LIMIT = Math.max(0, Number(process.env.OUTSTAND_IMPORT_LIMIT ?? 30));
+
+async function syncViaOutstand(uid, acct, madeCaptions) {
+  const id = acct.token.slice(VIA_OUTSTAND.length);
+  const t = acct.totals || {};
+  // Once per account: ask Outstand to import recent posts made outside Curbside, so the numbers aren't
+  // only Curbside's own posts. Each imported post is one Outstand usage unit (OUTSTAND_IMPORT_LIMIT, 0 = off).
+  let importedAt = t.importedAt || null;
+  if (!importedAt && IMPORT_LIMIT > 0) {
+    try {
+      await outstand(`/v1/social-accounts/${encodeURIComponent(id)}/imports`, { method: 'POST', body: { since: new Date(Date.now() - 120 * 864e5).toISOString(), limit: IMPORT_LIMIT } });
+    } catch (e) {
+      console.error('outstand import', e.message);
+    }
+    importedAt = new Date().toISOString();
+  }
+  const [cur, prev] = await Promise.all([outstandTotals(id, 30, 0), outstandTotals(id, 60, 30).catch(() => ({}))]);
+  const list = await outstand(`/v1/posts?${new URLSearchParams({ social_account_id: id, limit: '50' })}`);
+  const made = new Map(madeCaptions.filter((m) => m?.text).map((m) => [norm(m.text), String(m.templateId || 'curbside')]));
+  const ours = new Set((await db.selectFrom('social_posts').select('outstand_id').where('user_id', '=', uid).execute().catch(() => [])).map((r) => r.outstand_id).filter(Boolean));
+  const now = new Date().toISOString();
+  for (const p of list.posts || list.data || []) {
+    const target = (p.socialAccounts || []).find((s) => String(s.id) === String(id));
+    if (!target?.publishedAt && !p.publishedAt) continue; // analytics exist only for published posts
+    let m = {}, entry = {};
+    try {
+      const a = await outstand(`/v1/posts/${encodeURIComponent(p.id)}/analytics`);
+      entry = (a.metrics_by_account || []).find((x) => String(x.social_account?.id) === String(id)) || a.metrics_by_account?.[0] || {};
+      m = entry.metrics || {};
+    } catch {
+      continue;
+    }
+    const media = (p.containers || []).flatMap((c) => c.media || []);
+    const caption = (p.containers || []).map((c) => c.content || '').find(Boolean) || '';
+    const isVideo = (u) => /\.(mp4|mov|m4v)(\?|$)/i.test(u || '');
+    const product = String(m.media_product_type || '').toUpperCase();
+    const mediaType = product === 'REELS' ? 'VIDEO' : media.length > 1 ? 'CAROUSEL_ALBUM' : isVideo(media[0]?.url) ? 'VIDEO' : 'IMAGE';
+    if (product === 'STORY') continue; // stories expire; keep feed numbers comparable
+    const key = norm(caption);
+    const row = {
+      id: `os_${p.id}`, user_id: uid, caption: caption.slice(0, 2200), media_type: mediaType, product_type: product || 'FEED',
+      permalink: entry.platform_post_url || target?.platformPostUrl || null, thumbnail: media.find((x) => !isVideo(x.url))?.url || null,
+      posted_at: entry.published_at || target?.publishedAt || p.publishedAt,
+      views: m.views ?? m.total_plays ?? null, reach: m.reach ?? null, saved: m.platform_specific?.saves ?? m.platform_specific?.saved ?? null, shares: m.shares ?? null,
+      likes: m.likes ?? null, comments: m.comments ?? null, interactions: m.total_interactions ?? m.engagement_total ?? null,
+      follows: m.follows ?? null, profile_visits: m.profile_visits ?? null,
+      template_id: ours.has(p.id) ? (made.get(key) || 'curbside') : key && made.has(key) ? made.get(key) : null, synced_at: now,
+    };
+    const { template_id, ...upd } = row;
+    await db.insertInto('ig_media').values(row).onConflict((oc) => oc.column('id').doUpdateSet(template_id ? row : upd)).execute();
+  }
+  const today = now.slice(0, 10);
+  await db.insertInto('ig_daily').values({ user_id: uid, date: today, followers: cur.followers }).onConflict((oc) => oc.columns(['user_id', 'date']).doUpdateSet({ followers: cur.followers })).execute();
+  await db.updateTable('ig_accounts').set({ followers: cur.followers, media_count: cur.posts, last_sync: now, last_error: null, totals: JSON.stringify({ cur, prev, importedAt }) }).where('user_id', '=', uid).execute();
+}
+
 /** Pulls the last 50 posts with insights, 30-day account totals and today's follower count. */
 export async function syncInstagram(uid, madeCaptions = []) {
-  const acct = await db.selectFrom('ig_accounts').selectAll().where('user_id', '=', uid).executeTakeFirst();
+  const acct = (await linkOutstand(uid).catch(() => null)) || (await db.selectFrom('ig_accounts').selectAll().where('user_id', '=', uid).executeTakeFirst());
   if (!acct) throw Object.assign(new Error('Instagram is not connected.'), { status: 404 });
+  if (viaOutstand(acct)) {
+    try {
+      return await syncViaOutstand(uid, acct, madeCaptions);
+    } catch (e) {
+      await db.updateTable('ig_accounts').set({ last_error: e.message.slice(0, 300), last_sync: new Date().toISOString() }).where('user_id', '=', uid).execute();
+      throw e;
+    }
+  }
   try {
     const token = await tokenFor(acct);
     const me = await graph('me', token, { fields: 'user_id,username,followers_count,media_count,profile_picture_url' });
@@ -270,8 +370,8 @@ function group(media, keyFn, labelFn) {
 
 /** Everything the Insights screen, Brand Brain and the strategist need, in one object. */
 export async function insightsFor(uid) {
-  const acct = await db.selectFrom('ig_accounts').selectAll().where('user_id', '=', uid).executeTakeFirst();
-  if (!acct) return { connected: false, available: igOn };
+  const acct = (await linkOutstand(uid).catch(() => null)) || (await db.selectFrom('ig_accounts').selectAll().where('user_id', '=', uid).executeTakeFirst());
+  if (!acct) return { connected: false, available: insightsOn, via: igOn ? 'instagram' : 'outstand' };
   const media = await db.selectFrom('ig_media').selectAll().where('user_id', '=', uid).orderBy('posted_at', 'desc').limit(50).execute();
   const since = Date.now() - 90 * 864e5;
   const recent = media.filter((m) => new Date(m.posted_at).getTime() >= since);
@@ -282,6 +382,7 @@ export async function insightsFor(uid) {
   const made = group(pool, (m) => (m.template_id ? 'curbside' : 'other'), (k) => (k === 'curbside' ? 'Made in Curbside' : 'Made elsewhere'));
   const daily = await db.selectFrom('ig_daily').select(['date', 'followers']).where('user_id', '=', uid).orderBy('date', 'desc').limit(60).execute();
   const t = acct.totals || { cur: {}, prev: {} };
+  const gained = t.cur?.followers_gained;
   const ago30 = daily.find((d) => d.date <= new Date(Date.now() - 28 * 864e5).toISOString().slice(0, 10));
 
   const insights = [];
@@ -307,8 +408,8 @@ export async function insightsFor(uid) {
   }
 
   return {
-    connected: true, available: igOn,
-    account: { username: acct.username, followers: acct.followers, picture: acct.picture, followersDelta30: ago30?.followers != null && acct.followers != null ? acct.followers - ago30.followers : null, lastSync: acct.last_sync, error: acct.last_error },
+    connected: true, available: insightsOn, via: viaOutstand(acct) ? 'outstand' : 'instagram',
+    account: { username: acct.username, followers: acct.followers, picture: acct.picture, followersDelta30: ago30?.followers != null && acct.followers != null ? acct.followers - ago30.followers : gained ?? null, lastSync: acct.last_sync, error: acct.last_error },
     totals: {
       reach: t.cur?.reach ?? null, reachPrev: t.prev?.reach ?? null, views: t.cur?.views ?? null, viewsPrev: t.prev?.views ?? null,
       linkTaps: lt ?? null, linkTapsPrev: ltp ?? null, engaged: t.cur?.accounts_engaged ?? null, engagedPrev: t.prev?.accounts_engaged ?? null,

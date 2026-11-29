@@ -1,8 +1,9 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Dimensions, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useContentWidth, useShell } from '@/lib/layout';
 import { C, SERIF } from '@/components/theme';
 import { Button, Icon, Pill, Section, tap } from '@/components/ui';
 import { imageSource } from '@/lib/files';
@@ -11,7 +12,6 @@ import { launchKit, newPost } from '@/lib/kit';
 import { useStore } from '@/lib/store';
 import { KIND_LABEL, PostKind, STATUS_LABEL } from '@/lib/types';
 
-const W = Dimensions.get('window').width;
 const CREATE: PostKind[] = ['price_point', 'guess_price', 'tour', 'before_after', 'just_listed', 'feature', 'open_house', 'price_improved', 'neighborhood', 'under_contract', 'just_sold', 'coming_soon'];
 const TRENDING: Partial<Record<PostKind, string>> = { price_point: 'Trending · carousel', guess_price: 'Trending · carousel', tour: 'Carousel', before_after: 'AI staging · carousel' };
 
@@ -19,6 +19,9 @@ export default function ListingDetail() {
   const { id, fresh } = useLocalSearchParams<{ id: string; fresh?: string }>();
   const { data, addPosts, saveListing, deleteListing } = useStore();
   const insets = useSafeAreaInsets();
+  // Photos fill the column: the window on phones, the main column (shorter) in the desktop web shell.
+  const W = useContentWidth();
+  const PH = useShell() === 'none' ? W * 1.05 : Math.min(W * 0.62, 480);
   const l = data.listings.find((x) => x.id === id);
   const [page, setPage] = useState(0);
   const [sheet, setSheet] = useState(false);
@@ -73,7 +76,7 @@ export default function ListingDetail() {
           <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / W))}>
             {l.photos.map((p, i) => {
               const src = imageSource(p);
-              return src ? <Image key={p + i} source={src} style={{ width: W, height: W * 1.05 }} /> : null;
+              return src ? <Image key={p + i} source={src} style={{ width: W, height: PH }} /> : null;
             })}
           </ScrollView>
           <View style={st.counter}>

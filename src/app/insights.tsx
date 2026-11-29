@@ -16,15 +16,15 @@ export default function InsightsScreen() {
   const { user } = useAuth();
   const { data: app } = useStore();
   const { data, error, reload, setData } = useInsights();
-  const params = useLocalSearchParams<{ instagram?: string }>();
+  const params = useLocalSearchParams<{ instagram?: string; connected?: string }>();
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (params.instagram === 'connected') {
+    if (params.instagram === 'connected' || params.connected === 'instagram') {
       const t = setTimeout(reload, 2500);
       return () => clearTimeout(t);
     }
-  }, [params.instagram, reload]);
+  }, [params.instagram, params.connected, reload]);
 
   if (!apiEnabled) return <Center text="Insights need the Curbside server in this build." />;
   if (!user) {
@@ -40,7 +40,7 @@ export default function InsightsScreen() {
   const connect = async () => {
     setBusy(true);
     try {
-      if ((await connectInstagram()) === 'connected') {
+      if ((await connectInstagram(data.via)) === 'connected') {
         await new Promise((r) => setTimeout(r, 1500));
         setData(await syncNow(app));
       }
@@ -54,11 +54,11 @@ export default function InsightsScreen() {
   if (!data.connected) {
     return (
       <ScrollView contentContainerStyle={st.body}>
-        <Intro />
+        <Intro via={data.via} />
         {data.available ? (
           <Button title="Connect Instagram" icon="link" onPress={connect} loading={busy} />
         ) : (
-          <Text style={st.fine}>Instagram isn’t set up on this server yet (IG_APP_ID and IG_APP_SECRET).</Text>
+          <Text style={st.fine}>Instagram isn’t set up on this server yet.</Text>
         )}
       </ScrollView>
     );
@@ -144,13 +144,20 @@ export default function InsightsScreen() {
         </>
       )}
 
-      <Text style={st.fine}>Read-only. Curbside never posts or messages from your account. Numbers come from Instagram and refresh every few hours.</Text>
-      <Button small kind="ghost" title="Disconnect Instagram" onPress={disconnect} />
+      {data.via === 'outstand' ? null : <Text style={st.fine}>Read-only. Curbside never posts or messages from your account. Numbers come from Instagram and refresh every few hours.</Text>}
+      {data.via === 'outstand' ? (
+        <>
+          <Text style={st.fine}>Numbers come from the Instagram account you post with. Instagram can take up to 48 hours to report a new post.</Text>
+          <Button small kind="ghost" title="Manage connected accounts" onPress={() => router.push('/social')} />
+        </>
+      ) : (
+        <Button small kind="ghost" title="Disconnect Instagram" onPress={disconnect} />
+      )}
     </ScrollView>
   );
 }
 
-function Intro() {
+function Intro({ via }: { via?: 'outstand' | 'instagram' }) {
   return (
     <View style={{ gap: 14 }}>
       <Text style={st.title}>See what actually works for you</Text>
@@ -164,7 +171,11 @@ function Intro() {
           <Text style={st.lead}>{s}</Text>
         </View>
       ))}
-      <Text style={st.fine}>Needs an Instagram professional account (Business or Creator, free to switch in Instagram settings). Curbside only reads your insights: it can’t post, comment or message.</Text>
+      <Text style={st.fine}>
+        {via === 'outstand'
+          ? 'Needs an Instagram professional account (Business or Creator, free to switch in Instagram settings). This is the same connection used for posting and auto-DMs, through our posting partner Outstand. Curbside only posts or messages when you ask it to.'
+          : 'Needs an Instagram professional account (Business or Creator, free to switch in Instagram settings). Curbside only reads your insights: it can’t post, comment or message.'}
+      </Text>
     </View>
   );
 }
