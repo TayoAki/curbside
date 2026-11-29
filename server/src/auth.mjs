@@ -17,6 +17,12 @@ if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
   social.google = { clientId: process.env.GOOGLE_CLIENT_ID, clientSecret: process.env.GOOGLE_CLIENT_SECRET };
 }
 
+const SECRET = process.env.BETTER_AUTH_SECRET || '';
+if (process.env.NODE_ENV === 'production' && (SECRET.length < 32 || SECRET.includes('${{'))) {
+  console.error('BETTER_AUTH_SECRET must be at least 32 random characters. Set it in Railway variables.');
+  process.exit(1);
+}
+
 export const authOptions = {
   appName: 'Curbside',
   baseURL: PUBLIC_URL,
