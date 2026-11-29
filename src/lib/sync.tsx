@@ -8,7 +8,7 @@ import { AppState, Platform } from 'react-native';
 
 import { api, apiEnabled, ApiError, useAuth } from './api';
 import { photoSource } from './files';
-import { normalizeData, useStore } from './store';
+import { normalizeData, useStore, wipeLocalData, writeLocalData } from './store';
 import type { AppData } from './types';
 
 const META_KEY = 'curbside:sync:v1';
@@ -141,6 +141,7 @@ export function CloudSync({ children }: { children: ReactNode }) {
       const n = normalizeData(d);
       latest.current = n;
       meta.current = { owner: meta.current.owner, rev, hash: hash(n) };
+      writeLocalData(n);
       replaceData(n);
       saveMeta(meta.current);
     },
@@ -218,6 +219,7 @@ export function CloudSync({ children }: { children: ReactNode }) {
       if (!uid) {
         // Signed out: this device no longer holds anyone's workspace.
         if (m.owner) {
+          await wipeLocalData();
           replaceData(null);
           meta.current = { owner: null, rev: 0, hash: '' };
           await saveMeta(meta.current);
@@ -261,6 +263,7 @@ export function CloudSync({ children }: { children: ReactNode }) {
           meta.current = m;
           setSynced(uid);
         } else if (m.owner) {
+          await wipeLocalData();
           replaceData(null); // never show one person's workspace to another
           meta.current = { owner: null, rev: 0, hash: '' };
           await saveMeta(meta.current);

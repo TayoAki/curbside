@@ -28,6 +28,10 @@ export const brainOf = (b: Brand): BrandBrain => ({ ...EMPTY_BRAIN, ...(b.brain 
 
 export const EMPTY: AppData = { version: 1, onboarded: false, brand: DEFAULT_BRAND, listings: [], posts: [] };
 
+/** Writes this device's saved copy right away (sync, sign-out), so a remount can't reload an old one. */
+export const writeLocalData = (d: AppData) => AsyncStorage.setItem(KEY, JSON.stringify(d)).catch(() => {});
+export const wipeLocalData = () => writeLocalData(EMPTY);
+
 type Store = {
   ready: boolean;
   data: AppData;
