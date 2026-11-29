@@ -89,7 +89,8 @@ export async function syncProfile(brand: ReturnType<typeof useStore>['data']['br
 
 function ClaimLink() {
   const { data } = useStore();
-  const { setProfile, user } = useAuth();
+  const { setProfile, user, signOut } = useAuth();
+  const cloud = useCloud();
   const [handle, setHandle] = useState(handleFrom(data.brand.name || user?.name || ''));
   const [check, setCheck] = useState<{ h: string; ok: boolean } | null>(null);
   const ok = check && check.h === handle ? check.ok : null;
@@ -136,6 +137,8 @@ function ClaimLink() {
       {err ? <Text style={st.err}>{err}</Text> : null}
       <Text style={st.fine}>Your public page shows the name, brokerage, license, phone, email, market and headshot from your brand kit. You can change them any time in Brand kit.</Text>
       <Button title="Claim my link" onPress={save} loading={busy} disabled={handle.length < 3 || ok === false} />
+      <Text style={st.fine}>Signed in as {user?.email}.</Text>
+      <Button small kind="ghost" title="Sign out" onPress={async () => { await cloud.flush().catch(() => {}); await signOut(); }} />
     </ScrollView>
   );
 }

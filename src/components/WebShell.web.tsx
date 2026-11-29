@@ -12,6 +12,7 @@ import { compact, useInsights } from '@/lib/insights';
 import { RAIL, RIGHT, SIDE, useShell } from '@/lib/layout';
 import { ago } from '@/lib/leads';
 import { useStore } from '@/lib/store';
+import { useCloud } from '@/lib/sync';
 import { KIND_LABEL, STATUS_LABEL } from '@/lib/types';
 
 // ---------- navigation model ----------
@@ -127,7 +128,8 @@ type Item = { key: string; title: string; sub: string; image?: string | null; in
 function Sidebar({ group }: { group: string }) {
   const path = usePathname();
   const { data } = useStore();
-  const { user } = useAuth();
+  const { user, signOut } = useAuth();
+  const cloud = useCloud();
   const { data: ins } = useInsights();
   const [leads, setLeads] = useState<Lead[] | null>(null);
 
@@ -177,6 +179,7 @@ function Sidebar({ group }: { group: string }) {
       { key: 'account', title: 'Account', sub: user?.email ?? 'Not signed in', initial: 'A', href: '/account' },
       { key: 'privacy', title: 'Privacy Policy', sub: 'What we keep and why', initial: 'P', href: '/legal/privacy' },
       { key: 'terms', title: 'Terms of Use', sub: 'The rules', initial: 'T', href: '/legal/terms' },
+      { key: 'signout', title: 'Sign out', sub: 'Your work stays saved in your account', initial: '↩', href: '#signout' },
     ];
   }
 
@@ -194,7 +197,7 @@ function Sidebar({ group }: { group: string }) {
             const src = imageSource(it.image ?? undefined);
             const on = path === it.href && group !== 'social';
             return (
-              <Pressable key={it.key} onPress={() => go(it.href)} style={({ hovered }: any) => [st.item, (on || hovered) && st.itemOn]} accessibilityRole="link" accessibilityLabel={it.title}>
+              <Pressable key={it.key} onPress={() => (it.href === '#signout' ? cloud.flush().catch(() => {}).then(signOut) : go(it.href))} style={({ hovered }: any) => [st.item, (on || hovered) && st.itemOn]} accessibilityRole="link" accessibilityLabel={it.title}>
                 <View style={st.dot}>{src ? <Image source={src} style={st.dot} /> : <Text style={st.dotText}>{it.initial ?? '•'}</Text>}</View>
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={st.itemTitle} numberOfLines={1}>{it.title}</Text>
